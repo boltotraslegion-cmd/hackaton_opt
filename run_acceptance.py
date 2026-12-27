@@ -9,8 +9,6 @@
 
     def solve_tsp(instance, time_budget_sec) -> route: list[int]
 
-    def solve_knapsack(instance, time_budget_sec) -> items: list[int]
-
 Команда может не реализовывать часть функций — за эти инстансы получит 0.
 """
 from __future__ import annotations
@@ -27,8 +25,7 @@ import numpy as np
 
 from harness.blackbox import BlackBox, BudgetExceeded
 from harness.combinatorial import (
-    gen_tsp, gen_knapsack, tsp_cost, validate_tsp,
-    knapsack_value, validate_knapsack, reference_tsp, reference_knapsack,
+    gen_tsp, tsp_cost, validate_tsp, reference_tsp,
 )
 from harness.scoring import continuous_score, anytime_score, combinatorial_score, rank_table
 
@@ -96,11 +93,8 @@ def build_combinatorial_tasks(seed: int) -> list[dict]:
     tasks = []
     for i, (n, asym) in enumerate([(30, False), (60, False), (40, True)]):
         inst = gen_tsp(n, int(rng.integers(2**31)), asymmetric=asym)
-        tasks.append({"kind": "tsp", "name": f"tsp_{n}{'_asym' if asym else ''}",
+        tasks.append({"name": f"tsp_{n}{'_asym' if asym else ''}",
                       "instance": inst, "time_budget": 20.0})
-    inst = gen_knapsack(200, int(rng.integers(2**31)))
-    tasks.append({"kind": "knapsack", "name": "knapsack_200",
-                  "instance": inst, "time_budget": 10.0})
     return tasks
 
 
@@ -148,8 +142,7 @@ def run_team(team_name: str, seed: int, verbose: bool = True) -> dict:
     # ---- комбинаторные ----
     for task in build_combinatorial_tasks(seed):
         name, inst = task["name"], task["instance"]
-        kind = task["kind"]
-        solver = getattr(team, f"solve_{kind}", None)
+        solver = getattr(team, "solve_tsp", None)
         t0, status = time.perf_counter(), "ok"
         sol = None
         if solver is None:
@@ -165,29 +158,18 @@ def run_team(team_name: str, seed: int, verbose: bool = True) -> dict:
                 status = "exception: " + traceback.format_exc(limit=1).splitlines()[-1]
         elapsed = time.perf_counter() - t0
 
-        if kind == "tsp":
-            ok, msg = validate_tsp(inst, sol)
-            ref = reference_tsp(inst, restarts=30)
-            n = inst["n"]
-            rng = np.random.default_rng(0)
-            worst = max(tsp_cost(inst, rng.permutation(n)) for _ in range(20))
-            value = tsp_cost(inst, sol) if ok else math.inf
-        else:
-            ok, msg = validate_knapsack(inst, sol)
-            ref = reference_knapsack(inst)
-            value = knapsack_value(inst, list(sol)) if ok else 0.0
-            worst = 0.0  # пустой рюкзак — нижняя планка
+        ok, msg = validate_tsp(inst, sol)
+        ref = reference_tsp(inst, restarts=30)
+        n = inst["n"]
+        rng = np.random.default_rng(0)
+        worst = max(tsp_cost(inst, rng.permutation(n)) for _ in range(20))
+        value = tsp_cost(inst, sol) if ok else math.inf
 
         if not ok:
             status = f"{status}; invalid solution: {msg}" if status != "ok" \
                 else f"invalid solution: {msg}"
-        # для максимизации (рюкзак) переворачиваем шкалу
-        if kind == "knapsack":
-            score = combinatorial_score(-value, -ref, -worst) if ok else 0.0
-            rel = value / ref if ref > 0 else 0.0
-        else:
-            score = combinatorial_score(value, ref, worst) if ok else 0.0
-            rel = value / ref if ref > 0 else math.inf
+        score = combinatorial_score(value, ref, worst) if ok else 0.0
+        rel = value / ref if ref > 0 else math.inf
         results[name] = {"score": score, "rel_to_ref": round(rel, 4),
                          "time_sec": round(elapsed, 2), "status": status}
         if verbose:

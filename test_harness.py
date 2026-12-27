@@ -7,8 +7,7 @@ import numpy as np
 sys.path.insert(0, ".")
 from harness.blackbox import BlackBox, BudgetExceeded, BASE_FUNCTIONS
 from harness.combinatorial import (
-    gen_tsp, gen_knapsack, tsp_cost, validate_tsp,
-    knapsack_value, validate_knapsack, reference_tsp, reference_knapsack)
+    gen_tsp, tsp_cost, validate_tsp, reference_tsp)
 from harness.scoring import continuous_score, anytime_score, combinatorial_score, rank_table
 
 passed = failed = 0
@@ -96,16 +95,6 @@ check("exact ref <= arbitrary route", ref <= tsp_cost(small, list(range(8))) + 1
 asym = gen_tsp(12, seed=3, asymmetric=True)
 ref_a = reference_tsp(asym)
 check("asym ref finite", np.isfinite(ref_a) and ref_a > 0)
-
-ks = gen_knapsack(50, seed=11)
-ok, _ = validate_knapsack(ks, [0, 1, 2])
-ref_k = reference_knapsack(ks)
-check("knapsack ref >= greedy-solvable", ref_k >= knapsack_value(ks, [0]))
-over = [i for i in range(50)]
-ok, msg = validate_knapsack(ks, over)
-check("over-capacity rejected", not ok)
-ok, _ = validate_knapsack(ks, [1, 1])
-check("duplicate items rejected", not ok)
 
 print("== scoring ==")
 check("score(0)=1", abs(continuous_score(0.0) - 1.0) < 1e-6)

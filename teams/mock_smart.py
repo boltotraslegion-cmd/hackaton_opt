@@ -1,7 +1,6 @@
 """Мок-команда «осмысленная»: бюджет-aware стратегия.
 - Непрерывные: (1+1)-ES с правилом 1/5 и рестартами, доля бюджета на разведку.
 - TSP: жадный + 2-opt в отведённое время.
-- Рюкзак: жадный по удельной ценности + локальные улучшения.
 """
 import time
 import numpy as np
@@ -84,29 +83,3 @@ def solve_tsp(instance, time_budget_sec):
         if time.perf_counter() >= t_end:
             break
     return best_route
-
-
-def solve_knapsack(instance, time_budget_sec):
-    n = instance["n"]
-    w = np.asarray(instance["weights"])
-    v = np.asarray(instance["values"], dtype=float)
-    cap = instance["capacity"]
-    order = np.argsort(-v / w)
-    chosen, total = [], 0
-    for i in order:
-        if total + w[i] <= cap:
-            chosen.append(int(i))
-            total += w[i]
-    # локальное улучшение: пробуем добавить/заменить
-    improved = True
-    chosen_set = set(chosen)
-    while improved:
-        improved = False
-        for i in range(n):
-            if i in chosen_set:
-                continue
-            if total + w[i] <= cap:
-                chosen_set.add(i)
-                total += w[i]
-                improved = True
-    return sorted(chosen_set)

@@ -12,9 +12,9 @@ from __future__ import annotations
 import time
 
 from teams.agent_common import (
-    ContinuousEnv, TSPEnv, KnapsackEnv,
-    continuous_tools, tsp_tools, knapsack_tools,
-    fallback_continuous, fallback_tsp, fallback_knapsack,
+    ContinuousEnv, TSPEnv,
+    continuous_tools, tsp_tools,
+    fallback_continuous, fallback_tsp,
     make_llm,
 )
 
@@ -37,11 +37,6 @@ instance with {n} cities. First write a short plan (write_todos), then execute:
 build_greedy_routes from many starts, improve_best repeatedly while time \
 remains, and ALWAYS call submit_best before finishing. When time is low, \
 submit immediately."""
-
-_KNAP_SYSTEM = """You are a deep agent solving a 0/1 knapsack instance: \
-{n} items, capacity {cap}. Prefer solve_exact (exact dynamic programming), \
-then ALWAYS call submit_best before finishing. Keep the plan minimal - \
-this task is a single computation."""
 
 
 def _run_deep(llm, tools, system_prompt, task: str) -> None:
@@ -92,18 +87,3 @@ def solve_tsp(instance, time_budget_sec):
             pass
     fallback_tsp(env)  # дожимает остаток времени; лучшее из двух фаз сохраняется
     return env.final_route()
-
-
-def solve_knapsack(instance, time_budget_sec):
-    env = KnapsackEnv(instance, deadline=time.perf_counter() + time_budget_sec - 1.0)
-    llm = make_llm(timeout=6.0)
-    if llm is not None:
-        try:
-            _run_deep(
-                llm, knapsack_tools(env),
-                _KNAP_SYSTEM.format(n=instance["n"], cap=instance["capacity"]),
-                "Solve the instance now, then submit.")
-        except Exception:
-            pass
-    fallback_knapsack(env)  # точное ДП дёшево — гарантирует оптимум
-    return env.final_items()

@@ -15,9 +15,9 @@ from __future__ import annotations
 import time
 
 from teams.agent_common import (
-    ContinuousEnv, TSPEnv, KnapsackEnv,
-    continuous_tools, tsp_tools, knapsack_tools,
-    fallback_continuous, fallback_tsp, fallback_knapsack,
+    ContinuousEnv, TSPEnv,
+    continuous_tools, tsp_tools,
+    fallback_continuous, fallback_tsp,
     make_llm, make_text_llm, run_text_react,
 )
 
@@ -43,11 +43,6 @@ submit_best (finalizes the answer).
 Plan: build greedy routes from a good number of starts, call improve_best a few \
 times while time remains, then ALWAYS call submit_best before finishing. When \
 time is low, submit immediately."""
-
-_KNAP_SYSTEM = """You solve a 0/1 knapsack instance: {n} items, capacity {cap}.
-Tools: solve_exact (exact dynamic programming - optimal), solve_greedy (fast \
-baseline), submit_best (finalizes the answer).
-Plan: prefer solve_exact, then ALWAYS call submit_best before finishing."""
 
 
 def _run_react(tools, system_prompt, task: str, deadline: float,
@@ -100,14 +95,3 @@ def solve_tsp(instance, time_budget_sec):
         deadline=env.deadline, llm_timeout=6.0)
     fallback_tsp(env)  # дожимает остаток времени; лучшее из двух фаз сохраняется
     return env.final_route()
-
-
-def solve_knapsack(instance, time_budget_sec):
-    env = KnapsackEnv(instance, deadline=time.perf_counter() + time_budget_sec - 1.0)
-    _run_react(
-        knapsack_tools(env),
-        _KNAP_SYSTEM.format(n=instance["n"], cap=instance["capacity"]),
-        "Solve the instance now, then submit.",
-        deadline=env.deadline, llm_timeout=6.0)
-    fallback_knapsack(env)  # точное ДП дёшево — гарантирует оптимум
-    return env.final_items()

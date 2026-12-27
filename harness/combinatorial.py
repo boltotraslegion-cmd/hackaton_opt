@@ -1,5 +1,5 @@
-"""Комбинаторные задачи: генерация инстансов (TSP / рюкзак), валидация решений,
-эталонные решения для скоринга."""
+"""Комбинаторные задачи: генерация инстансов TSP (в т.ч. асимметричного),
+валидация решений, эталонные решения для скоринга."""
 from __future__ import annotations
 
 import itertools
@@ -94,41 +94,3 @@ def _two_opt(m: np.ndarray, route, max_rounds: int = 200):
                     route[i:j + 1] = route[i:j + 1][::-1]
                     improved = True
     return route
-
-
-# ------------------------------------------------------------------ Рюкзак
-def gen_knapsack(n: int, seed: int) -> dict:
-    """0/1 рюкзак с коррелированными весами и ценностями (сложнее случайного)."""
-    rng = np.random.default_rng(seed)
-    w = rng.integers(1, 100, size=n)
-    v = w + rng.integers(-20, 30, size=n)  # корреляция, но с шумом
-    v = np.clip(v, 1, None)
-    cap = int(0.4 * w.sum())
-    return {"type": "knapsack", "n": n, "capacity": cap,
-            "weights": w.tolist(), "values": v.tolist()}
-
-
-def knapsack_value(inst: dict, items) -> float:
-    return float(sum(inst["values"][i] for i in items))
-
-
-def validate_knapsack(inst: dict, items) -> tuple[bool, str]:
-    if items is None:
-        return False, "no solution returned"
-    items = list(items)
-    if len(set(items)) != len(items):
-        return False, "duplicate items"
-    if any(i < 0 or i >= inst["n"] for i in items):
-        return False, "item index out of range"
-    if sum(inst["weights"][i] for i in items) > inst["capacity"]:
-        return False, "capacity exceeded"
-    return True, "ok"
-
-
-def reference_knapsack(inst: dict) -> float:
-    """Точный эталон через ДП по ёмкости (n до ~500, cap до ~40к — ок)."""
-    cap = inst["capacity"]
-    dp = np.zeros(cap + 1)
-    for w, v in zip(inst["weights"], inst["values"]):
-        dp[w:] = np.maximum(dp[w:], dp[:-w] + v)
-    return float(dp[cap])

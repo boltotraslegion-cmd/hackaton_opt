@@ -1,8 +1,8 @@
 """Общее ядро для LLM-команд (react_agent, deep_agent).
 
 Слои:
-1. Детерминированные примитивы оптимизации (ES, greedy, 2-opt, relocate, ДП).
-2. «Среды» (ContinuousEnv / TSPEnv / KnapsackEnv) — отслеживают лучшее решение,
+1. Детерминированные примитивы оптимизации (ES, greedy, 2-opt, relocate).
+2. «Среды» (ContinuousEnv / TSPEnv) — отслеживают лучшее решение,
    дедлайн и бюджет, безопасно к бюджету чёрного ящика.
 3. Фабрики langchain-инструментов поверх сред — то, чем управляет LLM.
 4. Fallback-политики: если LLM недоступна/зависла/ошиблась, контрактные
@@ -433,110 +433,3 @@ def fallback_tsp(env: TSPEnv) -> None:
     env.submit_best()
 
 
-# ------------------------------------------------------------------ Рюкзак
-class KnapsackEnv:
-    def __init__(self, instance: dict, deadline: float):
-        self.inst = instance
-        self.n = int(instance["n"])
-        self.w = np.asarray(instance["weights"], dtype=np.int64)
-        self.v = np.asarray(instance["values"], dtype=np.int64)
-        self.cap = int(instance["capacity"])
-        self.deadline = deadline
-        self.best_items: list[int] = []
-        self.best_value = 0
-        self.submitted: list[int] | None = None
-
-    @property
-    def time_left(self) -> float:
-        return self.deadline - time.perf_counter()
-
-    def _note(self, items, value) -> None:
-        if int(value) > self.best_value:
-            self.best_value = int(value)
-            self.best_items = [int(i) for i in items]
-
-    def status(self) -> str:
-        msg = {
-            "items": self.n,
-            "capacity": self.cap,
-            "best_value": self.best_value,
-            "time_left_sec": round(self.time_left, 1),
-            "submitted": self.submitted is not None,
-        }
-        if self.time_left <= 0:
-            msg["instruction"] = "FINISH NOW: call submit_best immediately."
-        return json.dumps(msg)
-
-    def solve_exact(self) -> str:
-        """Точное ДП по ёмкости с восстановлением набора."""
-        n, cap, w, v = self.n, self.cap, self.w, self.v
-        dp = np.zeros(cap + 1, dtype=np.int64)
-        keep = np.zeros((n, cap + 1), dtype=bool)
-        for i in range(n):
-            wi, vi = int(w[i]), int(v[i])
-            if wi > cap or self.time_left <= 0:
-                continue
-            cand = dp[:-wi] + vi
-            better = cand > dp[wi:]
-            dp[wi:][better] = cand[better]
-            keep[i, wi:][better] = True
-        items, c = [], int(np.argmax(dp))
-        for i in range(n - 1, -1, -1):
-            if c >= 0 and keep[i, c]:
-                items.append(i)
-                c -= int(w[i])
-        items.reverse()
-        self._note(items, int(dp.max()))
-        return self.status()
-
-    def solve_greedy(self) -> str:
-        order = np.argsort(-self.v / np.maximum(self.w, 1))
-        total, chosen = 0, []
-        for i in order:
-            if total + int(self.w[i]) <= self.cap:
-                chosen.append(int(i))
-                total += int(self.w[i])
-        self._note(chosen, sum(int(self.v[i]) for i in chosen))
-        return self.status()
-
-    def submit_best(self) -> str:
-        self.submitted = list(self.best_items)
-        return self.status()
-
-    def final_items(self) -> list[int]:
-        return self.submitted if self.submitted is not None else self.best_items
-
-
-def knapsack_tools(env: KnapsackEnv):
-    from langchain_core.tools import tool
-
-    @tool
-    def task_status() -> str:
-        """Current status: instance size, capacity, best value, time left,
-        whether a solution was submitted."""
-        return env.status()
-
-    @tool
-    def solve_exact() -> str:
-        """Solve the knapsack optimally with dynamic programming
-        over the capacity. Fast enough for this instance size."""
-        return env.solve_exact()
-
-    @tool
-    def solve_greedy() -> str:
-        """Fast greedy by value/weight ratio (not optimal, use as baseline
-        or when time is nearly up)."""
-        return env.solve_greedy()
-
-    @tool
-    def submit_best() -> str:
-        """Submit the best item set found so far as the final answer.
-        MUST be called before finishing."""
-        return env.submit_best()
-
-    return [task_status, solve_exact, solve_greedy, submit_best]
-
-
-def fallback_knapsack(env: KnapsackEnv) -> None:
-    env.solve_exact()
-    env.submit_best()

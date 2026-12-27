@@ -28,7 +28,7 @@ python3 run_acceptance.py team_a team_b team_c   # приёмка
 ## Состав
 
 - `harness/blackbox.py` — непрерывные функции, сдвиг/поворот/шум, счётчик бюджета
-- `harness/combinatorial.py` — генераторы и валидаторы TSP/рюкзака, эталоны
+- `harness/combinatorial.py` — генераторы и валидаторы TSP (в т.ч. асимметричного), эталоны
 - `harness/scoring.py` — лог-шкала, anytime-AUC, ранговая агрегация
 - `run_acceptance.py` — раннер с таймаутами и отчётом
 - `teams/` — мок-команды (примеры для участников)
