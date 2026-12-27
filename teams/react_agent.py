@@ -45,10 +45,21 @@ times while time remains, then ALWAYS call submit_best before finishing. When \
 time is low, submit immediately."""
 
 
-def _run_react(tools, system_prompt, task: str, deadline: float,
+def _run_react(make_tools, system_prompt, task: str, deadline: float,
                llm_timeout: float) -> None:
+    """make_tools — фабрика инструментов (ленивая): инструменты требуют
+    langchain_core, поэтому строим их только когда LLM точно доступна."""
     global _NATIVE_OK
     llm = make_llm(timeout=llm_timeout)
+    text_llm = None
+    if llm is None or _NATIVE_OK is False:
+        text_llm = make_text_llm(timeout=llm_timeout)
+    if llm is None and text_llm is None:
+        return  # нет LLM — чистый fallback, langchain не нужен
+    try:
+        tools = make_tools()
+    except ImportError:
+        return  # нет langchain_core — чистый fallback
     if llm is not None and _NATIVE_OK is not False:
         try:
             from langchain.agents import create_agent
@@ -60,7 +71,6 @@ def _run_react(tools, system_prompt, task: str, deadline: float,
             return
         except Exception:
             _NATIVE_OK = False  # модель без нативных tools — дальше текстовый ReAct
-    text_llm = make_text_llm(timeout=llm_timeout)
     if text_llm is not None:
         try:
             run_text_react(text_llm, tools, system_prompt, task,
@@ -74,7 +84,7 @@ def solve_continuous(blackbox, dim, bounds, time_budget_sec):
                         deadline=time.perf_counter() + time_budget_sec - 2.0)
     env.spend_cap = int(blackbox.budget * 0.4)  # LLM-фазе — не больше 40% бюджета
     _run_react(
-        continuous_tools(env),
+        lambda: continuous_tools(env),
         _CONT_SYSTEM.format(dim=dim, lo=bounds[0], hi=bounds[1]),
         f"Minimize the black-box function now. Total evaluation budget is "
         f"{blackbox.budget}. Start with task_status.",
@@ -87,7 +97,7 @@ def solve_continuous(blackbox, dim, bounds, time_budget_sec):
 def solve_tsp(instance, time_budget_sec):
     env = TSPEnv(instance, deadline=time.perf_counter() + time_budget_sec - 1.0)
     _run_react(
-        tsp_tools(env),
+        lambda: tsp_tools(env),
         _TSP_SYSTEM.format(
             kind="an ASYMMETRIC" if instance.get("asymmetric") else "a symmetric",
             n=instance["n"]),
